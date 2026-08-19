@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAC Airport Programme — Weekly Risk Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-0:#0A1826;
+    --bg-1:#0F2436;
+    --panel:#122B40;
+    --panel-2:#16334A;
+    --line: rgba(154,186,214,0.14);
+    --line-strong: rgba(154,186,214,0.28);
+    --text-hi:#EAF2F8;
+    --text-mid:#A9C1D6;
+    --text-low:#6C88A0;
+    --amber:#F2A93B;
+    --red:#E8544A;
+    --yellow:#E8C547;
+    --green:#3FBF95;
+    --blue:#4E9CE0;
+    --mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --sans: 'IBM Plex Sans', -apple-system, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(ellipse 1200px 600px at 15% -10%, rgba(78,156,224,0.10), transparent 60%),
+      radial-gradient(ellipse 900px 500px at 100% 0%, rgba(63,191,149,0.06), transparent 55%),
+      var(--bg-0);
+    color:var(--text-hi);
+    font-family:var(--sans);
+    line-height:1.45;
+    min-height:100vh;
+    padding-bottom:60px;
+  }
+  a{color:inherit;}
+
+  /* ===== top strip: airport board style ===== */
+  .board-strip{
+    display:flex; align-items:center; gap:10px;
+    padding:9px 28px;
+    background:#081420;
+    border-bottom:1px solid var(--line);
+    font-family:var(--mono);
+    font-size:11.5px;
+    letter-spacing:.06em;
+    color:var(--text-low);
+    overflow-x:auto;
+    white-space:nowrap;
+  }
+  .board-strip .dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green); flex:none;}
+  .board-strip .sep{color:var(--line-strong);}
+
+  /* ===== header ===== */
+  header{
+    padding: 40px 28px 28px;
+    max-width:1240px;
+    margin:0 auto;
+  }
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:12px;
+    letter-spacing:.14em;
+    color:var(--amber);
+    text-transform:uppercase;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom:14px;
+  }
+  .eyebrow::before{
+    content:"";
+    width:26px;height:1px;
+    background:var(--amber);
+  }
+  h1{
+    font-size:clamp(28px,4vw,42px);
+    font-weight:700;
+    letter-spacing:-0.01em;
+    margin:0 0 10px;
+    color:var(--text-hi);
+  }
+  .subtitle{
+    color:var(--text-mid);
+    font-size:15.5px;
+    max-width:640px;
+    margin:0 0 22px;
+  }
+  .meta-row{
+    display:flex; flex-wrap:wrap; gap:28px;
+    padding-top:18px;
+    border-top:1px solid var(--line);
+  }
+  .meta-item .label{font-size:10.5px; text-transform:uppercase; letter-spacing:.1em; color:var(--text-low); margin-bottom:4px;}
+  .meta-item .value{font-family:var(--mono); font-size:14px; color:var(--text-hi); font-weight:500;}
+
+  main{max-width:1240px; margin:0 auto; padding:0 28px;}
+
+  /* ===== KPI flip board ===== */
+  .kpi-grid{
+    display:grid;
+    grid-template-columns:repeat(5,1fr);
+    gap:14px;
+    margin:32px 0 40px;
+  }
+  .kpi{
+    background:linear-gradient(180deg, var(--panel-2), var(--panel));
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:20px 18px;
+    position:relative;
+    overflow:hidden;
+    opacity:0; transform:translateY(10px);
+    animation:rise .6s ease forwards;
+  }
+  .kpi::before{
+    content:"";
+    position:absolute; top:0; left:0; right:0; height:3px;
+    background:var(--accent, var(--blue));
+  }
+  .kpi .k-label{
+    font-size:10.5px; text-transform:uppercase; letter-spacing:.09em;
+    color:var(--text-mid); margin-bottom:12px; min-height:26px;
+  }
+  .kpi .k-value{
+    font-family:var(--mono);
+    font-size:38px; font-weight:600;
+    color:var(--text-hi);
+    line-height:1;
+  }
+  .kpi .k-sub{margin-top:8px; font-size:11.5px; color:var(--text-low);}
+  .kpi.total{--accent:var(--blue);}
+  .kpi.open{--accent:var(--red);}
+  .kpi.closed{--accent:var(--green);}
+  .kpi.pct{--accent:var(--amber);}
+  .kpi.crit{--accent:var(--yellow);}
+  .kpi.crit .k-value{color:var(--yellow);}
+  .kpi.open .k-value{color:var(--red);}
+  .kpi.closed .k-value{color:var(--green);}
+
+  @keyframes rise{to{opacity:1; transform:translateY(0);}}
+  .kpi:nth-child(1){animation-delay:.02s;}
+  .kpi:nth-child(2){animation-delay:.08s;}
+  .kpi:nth-child(3){animation-delay:.14s;}
+  .kpi:nth-child(4){animation-delay:.20s;}
+  .kpi:nth-child(5){animation-delay:.26s;}
+
+  /* ===== section ===== */
+  .section-head{
+    display:flex; align-items:baseline; justify-content:space-between;
+    margin: 46px 0 16px;
+  }
+  .section-head h2{
+    font-size:13px; text-transform:uppercase; letter-spacing:.1em;
+    color:var(--text-mid); font-weight:600; margin:0;
+    display:flex; align-items:center; gap:10px;
+  }
+  .section-head h2::before{content:"";width:16px;height:1px;background:var(--line-strong);}
+  .section-head .note{font-size:11.5px; color:var(--text-low); font-family:var(--mono);}
+
+  .two-col{
+    display:grid;
+    grid-template-columns:1.05fr 0.95fr;
+    gap:16px;
+  }
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:22px 24px;
+  }
+
+  /* severity bar chart */
+  .sev-row{display:flex; align-items:center; gap:14px; margin-bottom:16px;}
+  .sev-row:last-child{margin-bottom:0;}
+  .sev-tag{
+    width:96px; flex:none;
+    font-size:12px; font-weight:600; color:var(--text-hi);
+  }
+  .sev-track{
+    flex:1; height:20px; background:rgba(255,255,255,.04);
+    border-radius:5px; overflow:hidden; position:relative;
+    border:1px solid var(--line);
+  }
+  .sev-fill{
+    height:100%; border-radius:4px 0 0 4px;
+    width:0; transition:width 1s cubic-bezier(.2,.8,.2,1);
+  }
+  .sev-count{
+    width:74px; flex:none; text-align:right;
+    font-family:var(--mono); font-size:13px; color:var(--text-mid);
+  }
+  .sev-count b{color:var(--text-hi); font-size:15px;}
+
+  /* status donut */
+  .donut-wrap{display:flex; align-items:center; gap:26px;}
+  .donut-legend{flex:1; display:flex; flex-direction:column; gap:12px;}
+  .leg-item{display:flex; align-items:center; gap:10px; font-size:13px;}
+  .swatch{width:10px;height:10px;border-radius:3px; flex:none;}
+  .leg-name{flex:1; color:var(--text-mid);}
+  .leg-val{font-family:var(--mono); color:var(--text-hi); font-weight:600;}
+
+  /* area table */
+  table{width:100%; border-collapse:collapse; font-size:13px;}
+  thead th{
+    text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.06em;
+    color:var(--text-low); font-weight:600;
+    padding:0 10px 10px; border-bottom:1px solid var(--line-strong);
+  }
+  thead th.num, tbody td.num{text-align:right;}
+  tbody td{padding:12px 10px; border-bottom:1px solid var(--line); font-family:var(--mono); color:var(--text-hi);}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody td.area-name{font-family:var(--sans); font-weight:600;}
+  tbody tr.total-row td{font-weight:700; background:rgba(255,255,255,.02); border-top:1px solid var(--line-strong);}
+  .pill{
+    display:inline-block; padding:2px 8px; border-radius:20px;
+    font-size:11.5px; font-weight:600;
+  }
+  .pill.vh{background:rgba(232,84,74,.16); color:#FF9C93;}
+  .pill.hi{background:rgba(242,169,59,.16); color:#FFC677;}
+  .pill.mo{background:rgba(232,197,71,.14); color:#F3DA8C;}
+  .pill.lo{background:rgba(63,191,149,.16); color:#7BE0BE;}
+
+  /* mitigation bars in table */
+  .mit-cell{display:flex; align-items:center; gap:8px;}
+  .mit-bar{width:56px; height:6px; border-radius:3px; background:rgba(255,255,255,.06); overflow:hidden;}
+  .mit-bar span{display:block; height:100%; background:var(--green); border-radius:3px;}
+
+  /* top risks */
+  .risk-card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-left:3px solid var(--red);
+    border-radius:8px;
+    padding:18px 20px;
+    margin-bottom:12px;
+    display:grid;
+    grid-template-columns:140px 1fr 64px;
+    gap:20px;
+    align-items:start;
+  }
+  .risk-card:last-child{margin-bottom:0;}
+  .risk-owner{font-size:11.5px; color:var(--text-low); text-transform:uppercase; letter-spacing:.05em; padding-top:2px;}
+  .risk-body .risk-desc{color:var(--text-hi); font-size:14px; margin-bottom:8px; line-height:1.5;}
+  .risk-body .risk-plan{color:var(--text-mid); font-size:12.5px; line-height:1.6;}
+  .risk-body .risk-plan b{color:var(--text-low); font-weight:600;}
+  .risk-score{
+    font-family:var(--mono); font-size:22px; font-weight:700; text-align:right;
+    color:var(--red);
+  }
+  .risk-score .lbl{display:block; font-family:var(--sans); font-size:9.5px; color:var(--text-low); font-weight:500; text-transform:uppercase; margin-top:2px;}
+
+  footer{
+    max-width:1240px; margin:50px auto 0; padding:20px 28px 0;
+    border-top:1px solid var(--line);
+    font-size:12px; color:var(--text-low);
+    display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;
+  }
+
+  @media (max-width:900px){
+    .kpi-grid{grid-template-columns:repeat(2,1fr);}
+    .two-col{grid-template-columns:1fr;}
+    .risk-card{grid-template-columns:1fr; gap:8px;}
+    .risk-score{text-align:left;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .kpi{animation:none; opacity:1; transform:none;}
+    .sev-fill{transition:none;}
+  }
+</style>
+</head>
+<body>
+
+  <div class="board-strip" id="boardStrip">
+    <span class="dot"></span> LIVE SNAPSHOT
+    <span class="sep">/</span> 1‑RAC REGISTER
+    <span class="sep">/</span> 477 ITEMS TRACKED
+    <span class="sep">/</span> 214 OPEN
+    <span class="sep">/</span> 43 CRITICAL EXPOSURE
+    <span class="sep">/</span> REPORT DATE 19‑AUG‑2026
+  </div>
+
+  <header>
+    <div class="eyebrow">Portfolio Risk &amp; Issue Register</div>
+    <h1>RAC Airport Programme<br>Weekly Executive Risk Dashboard</h1>
+    <p class="subtitle">Portfolio-wide summary of open exposure across Terminals, Airfield and Support Area workstreams, generated from the live project risk &amp; issue register.</p>
+    <div class="meta-row">
+      <div class="meta-item"><div class="label">Report Date</div><div class="value">19&nbsp;Aug&nbsp;2026</div></div>
+      <div class="meta-item"><div class="label">Register Source</div><div class="value">1&#8209;RAC Register</div></div>
+      <div class="meta-item"><div class="label">Refresh Cadence</div><div class="value">Weekly</div></div>
+      <div class="meta-item"><div class="label">Items Tracked</div><div class="value">477 (393 Risks / 84 Issues)</div></div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- KPI CARDS -->
+    <div class="kpi-grid">
+      <div class="kpi total">
+        <div class="k-label">Total Risks &amp; Issues</div>
+        <div class="k-value" data-count="477">0</div>
+        <div class="k-sub">Logged in register</div>
+      </div>
+      <div class="kpi open">
+        <div class="k-label">Open</div>
+        <div class="k-value" data-count="214">0</div>
+        <div class="k-sub">45% of total</div>
+      </div>
+      <div class="kpi closed">
+        <div class="k-label">Closed</div>
+        <div class="k-value" data-count="263">0</div>
+        <div class="k-sub">223 no impact · 40 impacted</div>
+      </div>
+      <div class="kpi pct">
+        <div class="k-label">% Closed</div>
+        <div class="k-value" data-count="55" data-suffix="%">0</div>
+        <div class="k-sub">Portfolio-wide</div>
+      </div>
+      <div class="kpi crit">
+        <div class="k-label">Critical Open<br>(Very High + High)</div>
+        <div class="k-value" data-count="43">0</div>
+        <div class="k-sub">1 Very High · 42 High</div>
+      </div>
+    </div>
+
+    <!-- SEVERITY + STATUS -->
+    <div class="section-head">
+      <h2>Current Exposure</h2>
+      <span class="note">OPEN ITEMS ONLY, BY CURRENT RATING</span>
+    </div>
+    <div class="two-col">
+      <div class="panel">
+        <div class="sev-row">
+          <div class="sev-tag" style="color:#FF9C93">Very High</div>
+          <div class="sev-track"><div class="sev-fill" style="background:var(--red);" data-w="0.5"></div></div>
+          <div class="sev-count"><b>1</b> / 201</div>
+        </div>
+        <div class="sev-row">
+          <div class="sev-tag" style="color:#FFC677">High</div>
+          <div class="sev-track"><div class="sev-fill" style="background:var(--amber);" data-w="20.9"></div></div>
+          <div class="sev-count"><b>42</b> / 201</div>
+        </div>
+        <div class="sev-row">
+          <div class="sev-tag" style="color:#F3DA8C">Moderate</div>
+          <div class="sev-track"><div class="sev-fill" style="background:var(--yellow);" data-w="55.2"></div></div>
+          <div class="sev-count"><b>111</b> / 201</div>
+        </div>
+        <div class="sev-row">
+          <div class="sev-tag" style="color:#7BE0BE">Low</div>
+          <div class="sev-track"><div class="sev-fill" style="background:var(--green);" data-w="23.4"></div></div>
+          <div class="sev-count"><b>47</b> / 201</div>
+        </div>
+        <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--line); font-size:11.5px; color:var(--text-low);">
+          13 further open items are logged as Issues or currently carry no numeric rating.
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="donut-wrap">
+          <svg width="150" height="150" viewBox="0 0 150 150" aria-label="Status breakdown donut chart">
+            <circle cx="75" cy="75" r="58" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="20"/>
+            <!-- circumference = 2*pi*58 = 364.4 -->
+            <circle class="donut-seg" cx="75" cy="75" r="58" fill="none" stroke="#E8544A" stroke-width="20"
+              stroke-dasharray="164.1 364.4" stroke-dashoffset="0" transform="rotate(-90 75 75)"/>
+            <circle class="donut-seg" cx="75" cy="75" r="58" fill="none" stroke="#F2A93B" stroke-width="20"
+              stroke-dasharray="30.7 364.4" stroke-dashoffset="-164.1" transform="rotate(-90 75 75)"/>
+            <circle class="donut-seg" cx="75" cy="75" r="58" fill="none" stroke="#3FBF95" stroke-width="20"
+              stroke-dasharray="171.4 364.4" stroke-dashoffset="-194.8" transform="rotate(-90 75 75)"/>
+            <text x="75" y="70" text-anchor="middle" fill="#EAF2F8" font-family="IBM Plex Mono" font-size="26" font-weight="600">477</text>
+            <text x="75" y="90" text-anchor="middle" fill="#6C88A0" font-family="IBM Plex Sans" font-size="10" letter-spacing="1">TOTAL</text>
+          </svg>
+          <div class="donut-legend">
+            <div class="leg-item"><span class="swatch" style="background:#E8544A"></span><span class="leg-name">Open</span><span class="leg-val">214 · 45%</span></div>
+            <div class="leg-item"><span class="swatch" style="background:#F2A93B"></span><span class="leg-name">Closed — Impacted</span><span class="leg-val">40 · 8%</span></div>
+            <div class="leg-item"><span class="swatch" style="background:#3FBF95"></span><span class="leg-name">Closed — No Impact</span><span class="leg-val">223 · 47%</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AREA BREAKDOWN -->
+    <div class="section-head">
+      <h2>Breakdown by Programme Area</h2>
+      <span class="note">RISK TYPE ONLY (393 RECORDS)</span>
+    </div>
+    <div class="panel" style="padding:10px 24px 20px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Area</th>
+            <th class="num">Total</th>
+            <th class="num">Open</th>
+            <th class="num">Closed</th>
+            <th class="num">V.High</th>
+            <th class="num">High</th>
+            <th class="num">Moderate</th>
+            <th class="num">Low</th>
+            <th class="num">Mitigation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="area-name">Terminals</td>
+            <td class="num">129</td><td class="num">60</td><td class="num">99</td>
+            <td class="num"><span class="pill vh">1</span></td>
+            <td class="num"><span class="pill hi">13</span></td>
+            <td class="num"><span class="pill mo">24</span></td>
+            <td class="num"><span class="pill lo">14</span></td>
+            <td class="num"><div class="mit-cell"><div class="mit-bar"><span style="width:76.7%"></span></div>77%</div></td>
+          </tr>
+          <tr>
+            <td class="area-name">Airfield</td>
+            <td class="num">102</td><td class="num">37</td><td class="num">82</td>
+            <td class="num"><span class="pill vh">0</span></td>
+            <td class="num"><span class="pill hi">13</span></td>
+            <td class="num"><span class="pill mo">17</span></td>
+            <td class="num"><span class="pill lo">7</span></td>
+            <td class="num"><div class="mit-cell"><div class="mit-bar"><span style="width:80.4%"></span></div>80%</div></td>
+          </tr>
+          <tr>
+            <td class="area-name">Support Area</td>
+            <td class="num">112</td><td class="num">57</td><td class="num">82</td>
+            <td class="num"><span class="pill vh">0</span></td>
+            <td class="num"><span class="pill hi">10</span></td>
+            <td class="num"><span class="pill mo">26</span></td>
+            <td class="num"><span class="pill lo">26</span></td>
+            <td class="num"><div class="mit-cell"><div class="mit-bar"><span style="width:73.2%"></span></div>73%</div></td>
+          </tr>
+          <tr class="total-row">
+            <td class="area-name">TOTAL</td>
+            <td class="num">343</td><td class="num">154</td><td class="num">263</td>
+            <td class="num">1</td><td class="num">36</td><td class="num">67</td><td class="num">47</td>
+            <td class="num"><div class="mit-cell"><div class="mit-bar"><span style="width:76.7%; background:var(--blue);"></span></div>77%</div></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- TOP RISKS -->
+    <div class="section-head">
+      <h2>Top Priority Risks</h2>
+      <span class="note">RANKED BY CURRENT SCORE</span>
+    </div>
+
+    <div class="risk-card">
+      <div class="risk-owner">Delivery Unit</div>
+      <div class="risk-body">
+        <div class="risk-desc">Overlapping of different projects in the project lifecycle, which can cause project suspension or descoping of work.</div>
+        <div class="risk-plan"><b>Treatment:</b> Develop a master schedule baseline across the portfolio to highlight dependency and priority; prepare a master capital investment plan; enhance the STEP initiative to define interdependencies.</div>
+      </div>
+      <div class="risk-score">25<span class="lbl">Score</span></div>
+    </div>
+
+    <div class="risk-card">
+      <div class="risk-owner">Engineering &amp; Design Unit</div>
+      <div class="risk-body">
+        <div class="risk-desc">Non-availability of clear requirements in tender documents, or contradiction in contracts, may raise variation claims and change requests with cost and schedule impacts.</div>
+        <div class="risk-plan"><b>Treatment:</b> Develop a business case form for BO data collection; finalize and approve requirement lists; standardize tender templates; introduce a clarification-request mechanism and pre-bid stakeholder meetings.</div>
+      </div>
+      <div class="risk-score">25<span class="lbl">Score</span></div>
+    </div>
+
+    <div class="risk-card">
+      <div class="risk-owner">Engineering &amp; Design Unit</div>
+      <div class="risk-body">
+        <div class="risk-desc">Stakeholder requirements and expectations change frequently throughout the project lifecycle, potentially altering scope, design, budget, or priority.</div>
+        <div class="risk-plan"><b>Treatment:</b> Implement change-control processes through stage gates (in progress); communicate changes to all stakeholders; run scenario analysis; capture requirements at business-case stage via a unified template.</div>
+      </div>
+      <div class="risk-score">20<span class="lbl">Score</span></div>
+    </div>
+
+    <div class="risk-card">
+      <div class="risk-owner">Engineering &amp; Design Unit</div>
+      <div class="risk-body">
+        <div class="risk-desc">Delays in design approvals lead to schedule delays.</div>
+        <div class="risk-plan"><b>Treatment:</b> Implement a Project Management Information System (PMIS) for alignment; use agile techniques; plan design approvals early with revision cushion in the schedule.</div>
+      </div>
+      <div class="risk-score">20<span class="lbl">Score</span></div>
+    </div>
+
+    <div class="risk-card">
+      <div class="risk-owner">Interface Unit</div>
+      <div class="risk-body">
+        <div class="risk-desc">Lack of timely acquisition of approvals from relevant stakeholders such as GACA and AOC.</div>
+        <div class="risk-plan"><b>Treatment:</b> Submit required documents well ahead of deadlines; appoint a dedicated resource to engage stakeholders early; develop a requirement-compliance checklist for consultants and contractors.</div>
+      </div>
+      <div class="risk-score">16<span class="lbl">Score</span></div>
+    </div>
+
+  </main>
+
+  <footer>
+    <span>Source: 1‑RAC Register — Master Project Risk Register (RAC), updated 17 Aug 2026.</span>
+    <span>Snapshot as of 19&nbsp;Aug&nbsp;2026 · Update the register and re-export weekly.</span>
+  </footer>
+
+<script>
+  // count-up animation for KPI numbers
+  document.querySelectorAll('.k-value[data-count]').forEach(el=>{
+    const target = parseInt(el.getAttribute('data-count'),10);
+    const suffix = el.getAttribute('data-suffix') || '';
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(reduce){ el.textContent = target + suffix; return; }
+    let start=null; const dur=900;
+    function step(ts){
+      if(!start) start=ts;
+      const p = Math.min((ts-start)/dur,1);
+      const eased = 1 - Math.pow(1-p,3);
+      el.textContent = Math.round(target*eased) + suffix;
+      if(p<1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  });
+
+  // severity bar fill-in
+  requestAnimationFrame(()=>{
+    setTimeout(()=>{
+      document.querySelectorAll('.sev-fill').forEach(el=>{
+        el.style.width = el.getAttribute('data-w') + '%';
+      });
+    }, 150);
+  });
+</script>
+
+</body>
+</html>
